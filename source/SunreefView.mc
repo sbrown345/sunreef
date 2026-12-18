@@ -111,13 +111,13 @@ class SunreefView extends WatchUi.View {
     }
     function clearNotice() as Void { notice=""; WatchUi.requestUpdate(); }
     function animate() as Void {
-        if(motion==0 && turning==0) {
+        if(!dragging && motion==0 && turning==0) {
             if(!cached && feet==5) { bakeScenery=true; }
             meadow.advance();
             WatchUi.requestUpdate();
         }
     }
-    function onHide() as Void { timer.stop(); heartbeat.stop(); running=false; }
+    function onHide() as Void { dragging=false;timer.stop(); heartbeat.stop(); running=false; }
     function free(cell as Number) as Boolean {
         var i=cell+feet*PLANE;
         return blocks[i]==AIR && blocks[i+PLANE]==AIR;
@@ -130,7 +130,7 @@ class SunreefView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
     function walk(sign as Number) as Void {
-        if(ready<PLANE || motion!=0 || turning!=0) { return; }
+        if(ready<PLANE || dragging || motion!=0 || turning!=0) { return; }
         var oct=((yaw+22)/45)%8;
         var d=dirs[oct]*sign, next=pos+d;
         blocked=true;
@@ -144,6 +144,14 @@ class SunreefView extends WatchUi.View {
         var previous=pos;
         pos=next;
         settle(previous,feet);
+    }
+    var dragging=false;
+    function look(angle as Number,released as Boolean) as Void {
+        if(ready<PLANE || motion!=0) { return; }
+        dragging=!released;
+        var heading=(angle+360)%360;
+        turning=(heading-yaw+540)%360-180;
+        if(turning!=0 || released) { WatchUi.requestUpdate(); }
     }
     function rotate(deg as Number) as Void {
         if(ready<PLANE || motion!=0) { return; }
@@ -186,12 +194,12 @@ class SunreefView extends WatchUi.View {
         refresh(i%PLANE);dirty=true;refreshBar=true;
     }
     function edit(remove as Boolean) as Void {
-        if(ready<PLANE || motion!=0 || turning!=0) { return; }
+        if(ready<PLANE || dragging || motion!=0 || turning!=0) { return; }
         if(hit<0) { tell("Out of reach"); return; }
         change(remove ? hit : beside,remove);
     }
     function tap(x as Number,y as Number) as Void {
-        if(ready<PLANE || motion!=0 || turning!=0) { return; }
+        if(ready<PLANE || dragging || motion!=0 || turning!=0) { return; }
         if(y>=130 && y<290) {
             var greeting=meadow.pet(x,y);
             if(!greeting.equals("")) { tell(greeting);return; }
@@ -455,9 +463,9 @@ class SunreefView extends WatchUi.View {
         }
         if(dirty || motion!=0 || turning!=0) { cached=false; bakeScenery=false; }
         if(dirty) { collect(); }
-        rotating=turning!=0;
+        rotating=dragging || turning!=0;
         if(rotating) {
-            var delta=turning>15 ? 15 : (turning< -15 ? -15 : turning);
+            var delta=dragging ? turning : (turning>15 ? 15 : (turning< -15 ? -15 : turning));
             yaw=(yaw+delta+360)%360;turning-=delta;
         }
         horizon=209+slope;
@@ -472,7 +480,7 @@ class SunreefView extends WatchUi.View {
             if(outside) { target.fillRectangle(302-sn/7,horizon-94,40,40); }
             target.setColor(outside ? 0x42778a : 0x1e2d4b,-1);
             target.fillRectangle(0,horizon,466,466-horizon);
-            if(turning==0) { aim(sn,cs); }
+            if(!dragging && turning==0) { aim(sn,cs); }
             world(target,sn,cs);
             cached=still;
             bakeScenery=false;
@@ -485,7 +493,7 @@ class SunreefView extends WatchUi.View {
             else { heartbeat.stop(); }
         }
         hud(dc);
-        if(motion>0 || rotating) {
+        if(motion>0 || (rotating && !dragging)) {
             if(motion>0) { motion-=1; }
             WatchUi.requestUpdate();
         }
