@@ -49,6 +49,8 @@ class SunreefView extends WatchUi.View {
     var bar as BufferedBitmap;
     var refreshBar=true;
     var focus=-1;
+    var bakeScenery=false;
+    var qU as Array<[Numeric,Numeric]> = [[0,0],[0,0],[0,0],[0,0]];
 
 
     function outline(dc as Dc,points as Array<[Numeric,Numeric]>) as Void {
@@ -107,6 +109,7 @@ class SunreefView extends WatchUi.View {
     function clearNotice() as Void { notice=""; WatchUi.requestUpdate(); }
     function animate() as Void {
         if(motion==0 && turning==0) {
+            if(!cached && feet==5) { bakeScenery=true; }
             meadow.advance();
             WatchUi.requestUpdate();
         }
@@ -272,9 +275,9 @@ class SunreefView extends WatchUi.View {
                         if((ahead&bit)!=0) { flags|=z>0 ? 4 : 8; }
                         if((upper&bit)!=0) { flags|=16; }
                         if((lower&bit)!=0) { flags|=32; }
-                        out.add(y);out.add(flags);out.add(grid[cell+289*y]);
+                        out.add(y|(flags<<4)|(grid[cell+289*y]<<10));
                     }
-                    out.add(dx);out.add(z);out.add(count);
+                    out.add((dx+8)|((z+8)<<4)|(count<<8));
                 }
             }
         }
@@ -289,25 +292,14 @@ class SunreefView extends WatchUi.View {
         if((xa<0 && xb<0) || (xa>466 && xb>466)) { return; }
         var ya=horizon+off*fa/100,yb=horizon+off*fb/100;
         if((ya>466 && yb>466) || (ya+fa<0 && yb+fb<0)) { return; }
-        var p=q;
-        p[0][0]=xa;p[0][1]=ya;p[1][0]=xb;p[1][1]=yb;
-        p[2][0]=xb;p[2][1]=yb+fb;p[3][0]=xa;p[3][1]=ya+fa;
+        var p=qU, p0=p[0], p1=p[1], p2=p[2], p3=p[3];
+        p0[0]=xa;p0[1]=ya;p1[0]=xb;p1[1]=yb;
+        p2[0]=xb;p2[1]=yb+fb;p3[0]=xa;p3[1]=ya+fa;
         dc.setColor(col,-1);dc.fillPolygon(p);
         if(focus==(a==0 && b==1 || a==3 ? 17 : 1)) { outline(dc,p); }
     }
     function cap(dc as Dc,off as Number,col as Number) as Void {
-        var p=q, xs=screenX, fs=focal, zs=cornersZ;
-        if(zs[0]>=100 && zs[1]>=100 && zs[2]>=100 && zs[3]>=100) {
-            var p0=p[0],p1=p[1],p2=p[2],p3=p[3];
-            p0[0]=xs[0];p0[1]=horizon+off*fs[0]/100;
-            p1[0]=xs[1];p1[1]=horizon+off*fs[1]/100;
-            p2[0]=xs[2];p2[1]=horizon+off*fs[2]/100;
-            p3[0]=xs[3];p3[1]=horizon+off*fs[3]/100;
-            dc.setColor(col,-1);
-            dc.fillPolygon(p);
-            if(focus==2) { outline(dc,p); }
-            return;
-        }
+        var xs=screenX, fs=focal, zs=cornersZ;
         dc.setColor(col,-1);
         var poly=[] as Array<[Numeric,Numeric]>;
         for(var i=0;i<4;i+=1) {
@@ -325,38 +317,86 @@ class SunreefView extends WatchUi.View {
         var target=hit<0 || motion>0 || turning!=0 ? -999 : hit%PLANE-pos;
         var layer=hit/PLANE;
         var face=beside-hit;
+        var hitFace=face.abs()==PLANE ? 2 : face.abs();
         var xx=cornersX, zz=cornersZ, xs=screenX, fs=focal;
         var a=(cs-sn)/2,b=(cs+sn)/2;
         var ox=(oldX*cs-oldZ*sn)*motion/5, oz=(oldX*sn+oldZ*cs)*motion/5;
         var light=top,front=wall,dark=edge;
+        var hor=horizon, eyeY=eye, pPos=pos;
+        var p=q, p0=p[0], p1=p[1], p2=p[2], p3=p[3];
+        var lastCol=-1;
         dc.setAntiAlias(true);
         while(at>0) {
-            var dx=data[at-3],dz=data[at-2],end=data[at-1];
-            var limit=at-3;
-            var x=dx*cs-dz*sn-ox,z=dx*sn+dz*cs-oz;
-            if(z< -625 || x.abs()*10>z*16+13300) { at=end;continue; }
-            xx[0]=x-a;xx[1]=x+b;xx[2]=x+a;xx[3]=x-b;
-            zz[0]=z-b;zz[1]=z-a;zz[2]=z+b;zz[3]=z+a;
-            for(var n=0;n<4;n+=1) {
-                var depth=zz[n]<100 ? 100 : zz[n];
-                xs[n]=233+xx[n]*150/depth;
-                fs[n]=153600/depth;
-            }
+            var hdr=data[at-1];
+            var dx=(hdr&15)-8, dz=((hdr>>4)&15)-8, end=hdr>>8;
+            var limit=at-1;
             at=end;
-            for(var cursor=end;cursor<limit;cursor+=3) {
-                var h=data[cursor], mask=data[cursor+1], t=data[cursor+2];
-                var off=eye-100*(h+1);
-                if(off>0 && off*1536>(466-horizon)*(z+730)) { continue; }
-                if(off< -100 && (-off-100)*1536>horizon*(z+730)) { continue; }
-                focus=0;
-                if(h==layer && dx+17*dz==target) { focus=face.abs()==PLANE ? 2 : face.abs(); }
-                var tint=((dx+dz+pos+h)&1)==0 ? 0 : 0x0a0906;
-                if((mask&1)!=0) { upright(dc,0,3,off,dark[t]-tint); }
-                if((mask&2)!=0) { upright(dc,1,2,off,dark[t]-tint); }
-                if((mask&4)!=0) { upright(dc,0,1,off,front[t]-tint); }
-                if((mask&8)!=0) { upright(dc,3,2,off,front[t]-tint); }
-                if((mask&16)!=0 && off>0) { cap(dc,off,light[t]-tint); }
-                if((mask&32)!=0 && off< -100) { cap(dc,off+100,dark[t]-tint); }
+            var x=dx*cs-dz*sn-ox,z=dx*sn+dz*cs-oz;
+            if(z< -625 || x.abs()*10>z*16+13300) { continue; }
+            var z0=z-b, z1=z-a, z2=z+b, z3=z+a;
+            var allIn=z>=825 || (z0>=100 && z1>=100 && z2>=100 && z3>=100);
+            var x0,x1,x2,x3,f0,f1,f2,f3;
+            var arraysReady=false;
+            if(allIn) {
+                x0=233+(x-a)*150/z0; x1=233+(x+b)*150/z1;
+                x2=233+(x+a)*150/z2; x3=233+(x-b)*150/z3;
+                if((x0< -2 && x1< -2 && x2< -2 && x3< -2) || (x0>468 && x1>468 && x2>468 && x3>468)) { continue; }
+                f0=153600/z0; f1=153600/z1; f2=153600/z2; f3=153600/z3;
+            } else {
+                var d0=z0<100 ? 100 : z0, d1=z1<100 ? 100 : z1, d2=z2<100 ? 100 : z2, d3=z3<100 ? 100 : z3;
+                xx[0]=x-a;xx[1]=x+b;xx[2]=x+a;xx[3]=x-b;
+                zz[0]=z0;zz[1]=z1;zz[2]=z2;zz[3]=z3;
+                x0=233+(x-a)*150/d0; x1=233+(x+b)*150/d1;
+                x2=233+(x+a)*150/d2; x3=233+(x-b)*150/d3;
+                f0=153600/d0; f1=153600/d1; f2=153600/d2; f3=153600/d3;
+                xs[0]=x0;xs[1]=x1;xs[2]=x2;xs[3]=x3;
+                fs[0]=f0;fs[1]=f1;fs[2]=f2;fs[3]=f3;
+                arraysReady=true;
+            }
+            var capXSet=false;
+            var hitCol=(dx+17*dz==target);
+            var colParity=dx+dz+pPos;
+            var zBound=z+730;
+            var botBound=(466-hor)*zBound;
+            var topBound=hor*zBound;
+            for(var cursor=end;cursor<limit;cursor+=1) {
+                var blk=data[cursor];
+                var h=blk&15, mask=(blk>>4)&63, t=blk>>10;
+                var off=eyeY-100*(h+1);
+                if(off>0 && off*1536>botBound) { continue; }
+                if(off< -100 && (-off-100)*1536>topBound) { continue; }
+                var blockFocus=(hitCol && h==layer) ? hitFace : 0;
+                var tint=((colParity+h)&1)==0 ? 0 : 0x0a0906;
+                if((mask&15)!=0) {
+                    if(!arraysReady) {
+                        xx[0]=x-a;xx[1]=x+b;xx[2]=x+a;xx[3]=x-b;
+                        zz[0]=z0;zz[1]=z1;zz[2]=z2;zz[3]=z3;
+                        xs[0]=x0;xs[1]=x1;xs[2]=x2;xs[3]=x3;
+                        fs[0]=f0;fs[1]=f1;fs[2]=f2;fs[3]=f3;
+                        arraysReady=true;
+                    }
+                    focus=blockFocus;
+                    if((mask&1)!=0) { upright(dc,0,3,off,dark[t]-tint); lastCol=-1; }
+                    if((mask&2)!=0) { upright(dc,1,2,off,dark[t]-tint); lastCol=-1; }
+                    if((mask&4)!=0) { upright(dc,0,1,off,front[t]-tint); lastCol=-1; }
+                    if((mask&8)!=0) { upright(dc,3,2,off,front[t]-tint); lastCol=-1; }
+                }
+                var col;
+                if((mask&16)!=0 && off>0) { col=light[t]-tint; }
+                else if((mask&32)!=0 && off< -100) { col=dark[t]-tint; off+=100; }
+                else { continue; }
+                if(allIn) {
+                    var y0=hor+off*f0/100, y1=hor+off*f1/100, y2=hor+off*f2/100, y3=hor+off*f3/100;
+                    if(!((y0>468 && y1>468 && y2>468 && y3>468) || (y0< -2 && y1< -2 && y2< -2 && y3< -2))) {
+                        if(!capXSet) { p0[0]=x0;p1[0]=x1;p2[0]=x2;p3[0]=x3; capXSet=true; }
+                        p0[1]=y0;p1[1]=y1;p2[1]=y2;p3[1]=y3;
+                        if(col!=lastCol) { dc.setColor(col,-1); lastCol=col; }
+                        dc.fillPolygon(p);
+                        if(blockFocus==2) { outline(dc,p); lastCol=-1; }
+                    }
+                } else {
+                    focus=blockFocus; cap(dc,off,col); lastCol=-1;
+                }
             }
         }
         dc.setAntiAlias(false);
@@ -407,7 +447,7 @@ class SunreefView extends WatchUi.View {
             dc.setColor(0x152b42,-1);dc.fillRectangle(90,230,ready,8);
             WatchUi.requestUpdate();return;
         }
-        if(dirty || motion!=0 || turning!=0) { cached=false; }
+        if(dirty || motion!=0 || turning!=0) { cached=false; bakeScenery=false; }
         if(dirty) { collect(); }
         if(turning!=0) {
             var delta=turning>15 ? 15 : (turning< -15 ? -15 : turning);
@@ -417,7 +457,7 @@ class SunreefView extends WatchUi.View {
         eye=feet*100+135+oldY*motion*20;
         var theta=yaw*0.017453293;
         var sn=(Math.sin(theta)*1024).toNumber(),cs=(Math.cos(theta)*1024).toNumber();
-        var still=motion==0 && turning==0 && feet==5;
+        var still=bakeScenery && motion==0 && turning==0 && feet==5;
         if(!cached) {
             var target=still ? scenery.getDc() : dc;
             target.setColor(0xfff4ab,outside ? 0x80d6f5 : 0x1e2d4b);
@@ -428,6 +468,7 @@ class SunreefView extends WatchUi.View {
             aim(sn,cs);
             world(target,sn,cs);
             cached=still;
+            bakeScenery=false;
         }
         if(cached) { dc.drawBitmap(0,0,scenery); }
         meadow.draw(dc,blocks,pos,eye,horizon,sn,cs,(oldX*cs-oldZ*sn)*motion/5,(oldX*sn+oldZ*cs)*motion/5);
