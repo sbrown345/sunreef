@@ -11,7 +11,7 @@ A first-person voxel prototype for the fēnix 9 Pro 51 mm. The island has 17 × 
 
 ## Replay the passage test
 
-Run from this checkout with the Connect IQ SDK and Monkeyjump installed. Set `MJ` to the absolute path of the Monkeyjump checkout.
+Run from this checkout with the Connect IQ SDK (`fenix9pro51mm` device installed) and [monkeyjump](https://github.com/sbrown345/monkeyjump). Set `MJ` to the absolute path of the monkeyjump checkout.
 
 ```sh
 bun "$MJ/src/cli.ts" build . --release
