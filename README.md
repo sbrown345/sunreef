@@ -28,3 +28,11 @@ The replay indexes blocks as `x + 17*z + 289*y`. At x=8 and z=9 it checks the fl
 Pip and Cloud are the two sheep in the starting meadow. Bean is the rabbit between them. Tap an animal to make it hop and show a heart. Three pats earn a flower crown for the rest of the session. Each animal follows a short surface route and checks the blocks ahead before moving.
 
 Replay the interactions and turn away and back with `bun "$MJ/src/cli.ts" run bin/release/Sunreef.prg "$(cat animals.txt)"` after a release build.
+
+## Turn performance
+
+During a turn the renderer reads only the first five rings of the visible block list. The bearing stays live. Distant blocks, the targeting outline and the rest of the header return on the next frame. The world and collision data stay unchanged.
+
+On the fēnix 9 Pro 51 mm simulator profile for firmware 7.22, the 95th percentile for the 24 moving frames of four right swipes at spawn fell from 110.55 ms to 41.86 ms. A six-ring trial reached 52.45 ms. The 50 ms budget applies to the six 15° steps per swipe. The full-detail refresh after a turn can take longer.
+
+To reproduce, start a release build, wait two seconds and swipe right four times with 1.5 seconds between swipes. Use Monkeyjump's `--trace` option and read the first six frame durations after each `onSwipe`.

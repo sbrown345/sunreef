@@ -93,7 +93,7 @@ class Meadow {
             else { phase[i]=(phase[i]+1)%24; }
         }
     }
-    function draw(dc as Dc,grid as Array<Number>,pos as Number,eye as Number,horizon as Number,sn as Number,cs as Number,ox as Number,oz as Number) as Void {
+    function draw(dc as Dc,grid as Array<Number>,pos as Number,eye as Number,horizon as Number,sn as Number,cs as Number,radius as Number,ox as Number,oz as Number) as Void {
         visible=false;
         for(var i=0;i<3;i+=1) {
             half[i]=0;
@@ -105,6 +105,7 @@ class Meadow {
             if(!safe) { step=6; } else if(!away) { step=0; }
             var dx=(home%17-pos%17)*1024+(dest%17-home%17)*step*1024/6;
             var dz=(home/17-pos/17)*1024+(dest/17-home/17)*step*1024/6;
+            if(radius!=0 && dx.abs()+dz.abs()>radius*1024) { continue; }
             var z=(dx*sn+dz*cs)/1024-oz;
             if(z<820 || z>7300) { continue; }
             var x=233+((dx*cs-dz*sn)/1024-ox)*150/z;

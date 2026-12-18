@@ -21,6 +21,9 @@ class SunreefView extends WatchUi.View {
     var feet=5;
     var yaw=0;
     var turning=0;
+    const TURN_RADIUS=5;
+    var turnEnd=0;
+    var rotating=false;
     var slope=0;
     var selected=1;
     var hit=-1;
@@ -239,6 +242,7 @@ class SunreefView extends WatchUi.View {
         var center=pos, base=feet;
         var low=(1<<(base+1))-1;
         for(var radius=0;radius<=14;radius+=1) {
+            if(radius==TURN_RADIUS+1) { turnEnd=out.size(); }
             for(var dx=-radius;dx<=radius;dx+=1) {
                 var dz=radius-dx.abs();
                 if(dx.abs()>7 || dz>7 || center%17+dx<0 || center%17+dx>=17) { continue; }
@@ -313,8 +317,8 @@ class SunreefView extends WatchUi.View {
         if(poly.size()>=3) { dc.fillPolygon(poly); if(focus==2) { outline(dc,poly); } }
     }
     function world(dc as Dc,sn as Number,cs as Number) as Void {
-        var data=scene, at=data.size();
-        var target=hit<0 || motion>0 || turning!=0 ? -999 : hit%PLANE-pos;
+        var data=scene, at=rotating ? turnEnd : data.size();
+        var target=hit<0 || motion>0 || rotating ? -999 : hit%PLANE-pos;
         var layer=hit/PLANE;
         var face=beside-hit;
         var hitFace=face.abs()==PLANE ? 2 : face.abs();
@@ -408,7 +412,9 @@ class SunreefView extends WatchUi.View {
         dc.drawText(x,y,Graphics.FONT_XTINY,s,Graphics.TEXT_JUSTIFY_CENTER);
     }
     function hud(dc as Dc) as Void {
-        if(lastYaw!=yaw || lastFeet!=feet || !lastNotice.equals(notice)) {
+        if(rotating) {
+            label(dc,233,72,yaw+"°");
+        } else if(lastYaw!=yaw || lastFeet!=feet || !lastNotice.equals(notice)) {
             var h=header.getDc();
             h.setColor(0xffffff,-1);h.clear();
             if(notice.equals("")) {
@@ -417,7 +423,7 @@ class SunreefView extends WatchUi.View {
             label(h,150,38,yaw+"°   "+(feet-5)+"m");
             lastYaw=yaw;lastFeet=feet;lastNotice=notice;
         }
-        dc.drawBitmap(83,34,header);
+        if(!rotating) { dc.drawBitmap(83,34,header); }
         if(refreshBar) {
             var d=bar.getDc();
             d.setColor(0x122b3b,-1);d.clear();
@@ -434,7 +440,7 @@ class SunreefView extends WatchUi.View {
             refreshBar=false;
         }
         dc.drawBitmap(60,294,bar);
-        if(hit<0) { return; }
+        if(rotating || hit<0) { return; }
         dc.setColor(0x182534,-1);dc.fillRectangle(222,207,23,5);dc.fillRectangle(231,198,5,23);
         dc.setColor(0xffffff,-1);dc.fillRectangle(223,208,21,3);dc.fillRectangle(232,199,3,21);
     }
@@ -449,7 +455,8 @@ class SunreefView extends WatchUi.View {
         }
         if(dirty || motion!=0 || turning!=0) { cached=false; bakeScenery=false; }
         if(dirty) { collect(); }
-        if(turning!=0) {
+        rotating=turning!=0;
+        if(rotating) {
             var delta=turning>15 ? 15 : (turning< -15 ? -15 : turning);
             yaw=(yaw+delta+360)%360;turning-=delta;
         }
@@ -465,20 +472,20 @@ class SunreefView extends WatchUi.View {
             if(outside) { target.fillRectangle(302-sn/7,horizon-94,40,40); }
             target.setColor(outside ? 0x42778a : 0x1e2d4b,-1);
             target.fillRectangle(0,horizon,466,466-horizon);
-            aim(sn,cs);
+            if(turning==0) { aim(sn,cs); }
             world(target,sn,cs);
             cached=still;
             bakeScenery=false;
         }
         if(cached) { dc.drawBitmap(0,0,scenery); }
-        meadow.draw(dc,blocks,pos,eye,horizon,sn,cs,(oldX*cs-oldZ*sn)*motion/5,(oldX*sn+oldZ*cs)*motion/5);
+        meadow.draw(dc,blocks,pos,eye,horizon,sn,cs,rotating ? TURN_RADIUS : 0,(oldX*cs-oldZ*sn)*motion/5,(oldX*sn+oldZ*cs)*motion/5);
         if(meadow.visible!=running) {
             running=meadow.visible;
             if(running) { heartbeat.start(method(:animate),130,true); }
             else { heartbeat.stop(); }
         }
         hud(dc);
-        if(motion>0 || turning!=0) {
+        if(motion>0 || rotating) {
             if(motion>0) { motion-=1; }
             WatchUi.requestUpdate();
         }
