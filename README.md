@@ -2,6 +2,29 @@
 
 A first-person voxel prototype for the fēnix 9 Pro 51 mm. The island has 17 × 17 columns, each ten blocks tall. The bottom layer is unbreakable. Edits last until you close the app.
 
+## From the meadow to the cavern
+
+<p align="center">
+  <a href="media/sunreef.mp4"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="media/friends.png">
+    <img src="media/meadow.png" width="32%" alt="Pip earns a flower crown after three pats.">
+  </picture></a>
+  <a href="media/sunreef.mp4"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="media/cave.png">
+    <img src="media/tunnel.png" width="32%" alt="The player digs down four blocks and mines a passage into the cavern.">
+  </picture></a>
+  <a href="media/sunreef.mp4"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="media/block.png">
+    <img src="media/cedar.png" width="32%" alt="A cedar block closes the way back through the tunnel.">
+  </picture></a>
+</p>
+
+**[Watch the round trip (MP4, 55 seconds)](media/sunreef.mp4)** · Recorded in [monkeyjump](https://github.com/sbrown345/monkeyjump).
+
+Give Pip, Cloud and Bean their flower crowns, then dig down four blocks. At 0:20 you can see through the opening but the lower block still stops you. Mine it, walk through and turn around. At 0:33 a single cedar block closes the passage again.
+
+**The controls are still experimental.** I’m trying to make it easier to aim and build without covering the block I want to hit.
+
 ## Controls
 
 - Tap the centre to step forward. Swipe up or down to walk forward or backward. The watch's Up and Down keys also move you. You need two clear blocks to pass.
