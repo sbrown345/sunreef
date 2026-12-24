@@ -1,0 +1,10 @@
+<resources>
+    <audios>
+        <audio id="Step" filename="step.wav"/>
+        <audio id="Mine" filename="mine.wav"/>
+        <audio id="Build" filename="build.wav"/>
+        <audio id="Thud" filename="thud.wav"/>
+        <audio id="Pat" filename="pat.wav"/>
+        <audio id="Silence" filename="silence.wav"/>
+    </audios>
+</resources>
