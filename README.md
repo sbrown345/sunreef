@@ -1,6 +1,6 @@
 # Sunreef
 
-A first-person voxel prototype for the fēnix 9 Pro 51 mm. The island has 17 × 17 columns, each ten blocks tall. The bottom layer is unbreakable. Edits last until you close the app.
+A first-person voxel prototype for the fēnix 9 Pro 51 mm. The island has 17 × 17 columns, each ten blocks tall. The bottom layer is unbreakable. The watch saves what you dig and build, so you carry on from the same spot next time. **New island** on the title starts again.
 
 ## From the meadow to the cavern
 
@@ -19,18 +19,19 @@ A first-person voxel prototype for the fēnix 9 Pro 51 mm. The island has 17 × 
   </picture></a>
 </p>
 
-**[Watch the round trip (MP4, 55 seconds)](media/sunreef.mp4)** · Recorded in [monkeyjump](https://github.com/sbrown345/monkeyjump).
+**[Watch the round trip (MP4, 64 seconds, with sound)](media/sunreef.mp4)** · Recorded in [monkeyjump](https://github.com/sbrown345/monkeyjump).
 
-Give Pip, Cloud and Bean their flower crowns, then dig down four blocks. At 0:20 you can see through the opening but the lower block still stops you. Mine it, walk through and turn around. At 0:33 a single cedar block closes the passage again.
+Give Pip, Cloud and Bean their flower crowns, then dig down four blocks. At 0:25 you can see through the opening but the lower block still stops you. Mine it, walk through and turn around. At 0:40 a single cedar block closes the passage again.
 
 **The controls are still experimental.** I’m trying to make it easier to aim and build without covering the block I want to hit.
 
 ## Controls
 
 - Tap the centre to step forward. Swipe up or down to walk forward or backward. The watch's Up and Down keys also move you. You need two clear blocks to pass.
-- Drag horizontally to look around. Two pixels turn one degree, so a 180-pixel drag turns 90°. Lift your finger to keep that heading. Tap an edge to turn 15°. Tap the bearing strip to turn one degree per pixel from the centre. Walking uses the nearest of eight directions.
+- Drag horizontally to look around. Two pixels turn one degree, so a 180-pixel drag turns 90°. Lift your finger to keep that heading. Tap an edge to turn 15°. Tap the compass line to turn one degree per pixel from the centre. Walking uses the nearest of eight directions.
 - Tap **Aim** to cycle through level, down, slightly down and up. A pale outline marks the targeted face. **Mine** removes the targeted block. Select a material along the bottom and use **Build** or Enter to place it against that face.
-- Tap **Dig** to remove the block underfoot. You fall until you reach solid ground. **Pillar** spends a selected block to lift you one level if there is headroom. These controls stay in place while a message temporarily covers their labels.
+- Tap **Dig** to remove the block underfoot. You fall until you reach solid ground. **Climb** spends a selected block to lift you one level if there is headroom. The line under them shows your heading and how many blocks you are above or below the meadow.
+- Back saves and returns to the title, where **Help** explains the buttons and **Sound** turns the sounds on or off. Until you choose, sound follows the watch's tones setting.
 
 ## Replay the passage test
 
@@ -48,14 +49,26 @@ The replay indexes blocks as `x + 17*z + 289*y`. At x=8 and z=9 it checks the fl
 
 ## Meadow animals
 
-Pip and Cloud are the two sheep in the starting meadow. Bean is the rabbit between them. Tap an animal to make it hop and show a heart. Three pats earn a flower crown for the rest of the session. Each animal follows a short surface route and checks the blocks ahead before moving.
+Pip and Cloud are the two sheep in the starting meadow. Bean is the rabbit between them. Tap an animal to make it hop and show a heart. Three pats earn a flower crown that they keep. Each animal follows a short surface route and checks the blocks ahead before moving.
 
 Replay the interactions and turn away and back with `bun "$MJ/src/cli.ts" run bin/release/Sunreef.prg "$(cat animals.txt)"` after a release build.
 
 ## Turn performance
 
-During a turn the renderer reads only the first five rings of the visible block list. The bearing stays live. Distant blocks, the targeting outline and the rest of the header return on the next frame. The world and collision data stay unchanged.
+While you turn, dig down or climb, the renderer reads only the first five rings of the visible block list. Distant blocks and the targeting outline return on the next still frame. That frame is then copied into a buffer in slices between frames, so the animals can move without redrawing the island. The world and collision data stay unchanged.
 
 Replay `look.txt` to check precise turns, crossing north, horizontal swipes and forward and backward walking. The earlier 20 FPS benchmark used fixed 15° steps. Drag speed and event delivery now determine how many frames a turn takes.
 
-On the fēnix 9 Pro 51 mm simulator profile for firmware 7.22, `wait 2s; drag 143 220 323 220 1000; wait 1s` produced eight moving frames through release. The simulator charges for touch events between frames. Physical watch performance remains unverified.
+Longest frames on a release build, predicted by monkeyjump for the fēnix 9 Pro 51 mm with firmware 8.26:
+
+| | Before | Now |
+| --- | ---: | ---: |
+| Digging down from the meadow | 227 ms | 67 ms, then 109 ms to bring back the distance |
+| Finishing a turn | 175 ms | 106 ms |
+| Standing one block down with the animals in view | 107 ms | 22 ms |
+
+Mining a block in the cavern can still take about 210 ms, and the first frame of a step about 200 ms. Physical watch performance remains unverified.
+
+## Sounds
+
+`python3 tools/sound.py` makes every sound in `resources/audio`.
