@@ -55,6 +55,10 @@ Pip and Cloud are the two sheep in the starting meadow. Bean is the rabbit betwe
 
 Replay the interactions and turn away and back with `bun "$MJ/src/cli.ts" run bin/release/Sunreef.prg "$(cat animals.txt)"` after a release build.
 
+## See how it works
+
+Run `bun "$MJ/src/cli.ts" web . out/sunreef.html --build --debug`, open the page and press **DevTools**. **Island** lifts the meadow off the cavern and says what each animal is doing. **Reach** cuts the ground open along your view, and says what every button would do now and why a step is blocked. **Picture** shows which blocks the watch finds, paints and keeps.
+
 ## Turn performance
 
 While you turn, dig down or climb, the renderer reads only the first five rings of the visible block list. Distant blocks and the targeting outline return on the next still frame. That frame is then copied into a buffer in slices between frames, so the animals can move without redrawing the island. The world and collision data stay unchanged.
