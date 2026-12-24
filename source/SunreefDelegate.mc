@@ -11,7 +11,13 @@ class SunreefDelegate extends WatchUi.InputDelegate {
 
     function onKey(event as WatchUi.KeyEvent) as Boolean {
         var key=event.getKey();
-        if(key==WatchUi.KEY_ENTER) {
+        if(view.menu.screen!=PLAYING && key!=WatchUi.KEY_ESC) {
+            if(key!=WatchUi.KEY_ENTER) { return false; }
+            view.menu.next(view);
+        } else if(key==WatchUi.KEY_ESC) {
+            if(view.menu.screen==TITLE) { return false; }
+            view.leave();
+        } else if(key==WatchUi.KEY_ENTER) {
             view.edit(false);
         } else if(key==WatchUi.KEY_UP || key==WatchUi.KEY_DOWN) {
             view.walk(key==WatchUi.KEY_UP ? 1 : -1);
@@ -57,7 +63,8 @@ class SunreefDelegate extends WatchUi.InputDelegate {
 
     function onTap(event as WatchUi.ClickEvent) as Boolean {
         var point=event.getCoordinates();
-        view.tap(point[0],point[1]);
+        if(view.menu.screen==PLAYING) { view.tap(point[0],point[1]); }
+        else { view.menu.tap(point[0],point[1],view); }
         return true;
     }
 }

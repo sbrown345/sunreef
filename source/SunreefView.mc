@@ -3,6 +3,21 @@ import Toybox.Lang;
 import Toybox.WatchUi;
 import Toybox.Math;
 import Toybox.Timer;
+import Toybox.Application;
+
+function label(dc as Graphics.Dc,x as Number,y as Number,s as String) as Void {
+    dc.setColor(0x102337,-1);
+    dc.drawText(x+2,y+2,Graphics.FONT_XTINY,s,Graphics.TEXT_JUSTIFY_CENTER);
+    dc.setColor(0xffffff,-1);
+    dc.drawText(x,y,Graphics.FONT_XTINY,s,Graphics.TEXT_JUSTIFY_CENTER);
+}
+function button(dc as Graphics.Dc,x as Number,y as Number,w as Number,h as Number,s as String) as Void {
+    dc.setColor(0x102337,-1);dc.fillRoundedRectangle(x,y,w,h,11);
+    dc.setColor(0x1c4660,-1);dc.fillRoundedRectangle(x+3,y+3,w-6,h-6,8);
+    dc.setColor(0x34718f,-1);dc.fillRoundedRectangle(x+3,y+3,w-6,h-11,8);
+    dc.setColor(0xffffff,-1);
+    dc.drawText(x+w/2,y+h/2-3,Graphics.FONT_XTINY,s,Graphics.TEXT_JUSTIFY_CENTER|Graphics.TEXT_JUSTIFY_VCENTER);
+}
 
 class SunreefView extends WatchUi.View {
     const W=17;
@@ -12,7 +27,12 @@ class SunreefView extends WatchUi.View {
     const ROCK=5;
     const BASE=6;
     var blocks as Array<Number> = new [2890] as Array<Number>;
-    var stock as Array<Number> = [0,12,12,12,4,0,0];
+    var stock as Array<Number> = [];
+    var edits as Dictionary<Number,Number> = {};
+    var saved=false;
+    var unsaved=false;
+    var menu=new Menu();
+    var sound=new Sound();
     var names as Array<String> = ["Air","Cedar","Sand","Moss","Crystal","Slate","Bedrock"];
     var top as Array<Number> = [0,0xf6b475,0xffdb94,0xa4d952,0x88fff2,0x8799be,0x485a7c];
     var wall as Array<Number> = [0,0xc36a42,0xdb9957,0x69ac48,0x29cfd8,0x536a94,0x32415c];
@@ -22,6 +42,8 @@ class SunreefView extends WatchUi.View {
     var yaw=0;
     var turning=0;
     const TURN_RADIUS=5;
+    const LAST_RING=14;
+    var ring=0;
     var turnEnd=0;
     var rotating=false;
     var slope=0;
@@ -46,13 +68,16 @@ class SunreefView extends WatchUi.View {
     var scene as Array<Number> = [];
     var dirty=true;
     var header as BufferedBitmap;
-    var lastNotice="";
-    var lastYaw=-1;
-    var lastFeet=-1;
+    var headings as Array<String> = ["North","North-east","East","South-east","South","South-west","West","North-west"];
     var bar as BufferedBitmap;
-    var refreshBar=true;
+    const ALL_SLOTS=62;
+    var staleSlots=ALL_SLOTS;
     var focus=-1;
-    var bakeScenery=false;
+    // How much of the scene is still to be drawn into scenery, or -1 when the view isn't settled.
+    var bakeFrom=-1;
+    const BAKE_SLICE=130;
+    var sine=0;
+    var cosine=1024;
     var qU as Array<[Numeric,Numeric]> = [[0,0],[0,0],[0,0],[0,0]];
 
 
@@ -70,8 +95,12 @@ class SunreefView extends WatchUi.View {
     function initialize() {
         View.initialize();
         scenery=Graphics.createBufferedBitmap({:width=>466,:height=>466}).get();
-        header=Graphics.createBufferedBitmap({:width=>300,:height=>86}).get();
+        header=Graphics.createBufferedBitmap({:width=>244,:height=>42}).get();
         bar=Graphics.createBufferedBitmap({:width=>346,:height=>109}).get();
+        generate();
+    }
+    function generate() as Void {
+        stock=[0,12,12,12,4,0,0];
         for(var z=0;z<W;z+=1) {
             for(var x=0;x<W;x+=1) {
                 var cell=z*W+x;
@@ -94,6 +123,30 @@ class SunreefView extends WatchUi.View {
         blocks[11*W+11+5*PLANE]=3;
         blocks[9*W+8+2*PLANE]=4;
     }
+    function restart() as Void {
+        edits={};
+        pos=144;feet=5;yaw=0;slope=0;selected=1;
+        meadow.pats=[0,0,0];
+        generate();
+        ready=0;dirty=true;staleSlots=ALL_SLOTS;saved=false;
+        Application.Storage.deleteValue(SAVE_KEY);
+        WatchUi.requestUpdate();
+    }
+    const SAVE_KEY="island";
+    const SAVE_VERSION=1;
+    function save() as Void {
+        if(ready<PLANE) { return; }
+        unsaved=false;saved=true;
+        Application.Storage.setValue(SAVE_KEY,[SAVE_VERSION,edits,stock,pos,feet,yaw,selected,meadow.pats] as Array<Application.PropertyValueType>);
+    }
+    function restore() as Void {
+        var data=Application.Storage.getValue(SAVE_KEY) as [Number,Dictionary<Number,Number>,Array<Number>,Number,Number,Number,Number,Array<Number>]?;
+        if(data==null || data[0]!=SAVE_VERSION) { return; }
+        saved=true;
+        edits=data[1];stock=data[2];pos=data[3];feet=data[4];yaw=data[5];selected=data[6];meadow.pats=data[7];
+        var cells=edits.keys(), kinds=edits.values(), grid=blocks;
+        for(var i=0;i<cells.size();i+=1) { grid[cells[i]]=kinds[i]; }
+    }
     function tree(x as Number,z as Number) as Void {
         var i=x+W*z+5*PLANE;
         blocks[i]=1;blocks[i+PLANE]=1;
@@ -109,15 +162,41 @@ class SunreefView extends WatchUi.View {
         timer.start(method(:clearNotice),850,false);
         WatchUi.requestUpdate();
     }
-    function clearNotice() as Void { notice=""; WatchUi.requestUpdate(); }
+    function refuse(s as String) as Void { sound.play(SOUND_THUD); tell(s); }
+    function clearNotice() as Void {
+        notice="";
+        if(unsaved) { save(); }
+        WatchUi.requestUpdate();
+    }
     function animate() as Void {
         if(!dragging && motion==0 && turning==0) {
-            if(!cached && feet==5) { bakeScenery=true; }
+            if(!cached && bakeFrom>=0) { bake(); }
+            if(bakeFrom>0) { return; }
             meadow.advance();
             WatchUi.requestUpdate();
         }
     }
-    function onHide() as Void { dragging=false;timer.stop(); heartbeat.stop(); running=false; }
+    function bake() as Void {
+        var target=scenery.getDc();
+        if(bakeFrom==scene.size()) { backdrop(target); }
+        bakeFrom=world(target,sine,cosine,bakeFrom,bakeFrom-BAKE_SLICE);
+        cached=bakeFrom==0;
+    }
+    function onShow() as Void { sound.start(); }
+    function onHide() as Void {
+        dragging=false;timer.stop(); heartbeat.stop(); running=false;
+        notice="";
+        save();
+        sound.stop();
+    }
+    function busy() as Boolean {
+        return ready<PLANE || menu.screen!=PLAYING || dragging || motion!=0 || turning!=0;
+    }
+    function leave() as Void {
+        dragging=false;turning=0;
+        save();
+        menu.show(TITLE);
+    }
     function free(cell as Number) as Boolean {
         var i=cell+feet*PLANE;
         return blocks[i]==AIR && blocks[i+PLANE]==AIR;
@@ -130,24 +209,25 @@ class SunreefView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
     function walk(sign as Number) as Void {
-        if(ready<PLANE || dragging || motion!=0 || turning!=0) { return; }
+        if(busy()) { return; }
         var oct=((yaw+22)/45)%8;
         var d=dirs[oct]*sign, next=pos+d;
         blocked=true;
-        if(next%W<1 || next%W>15 || next/W<1 || next/W>15) { tell("Island edge"); return; }
+        if(next%W<1 || next%W>15 || next/W<1 || next/W>15) { refuse("Island edge"); return; }
         if(oct%2==1) {
             var dx=next%W-pos%W;
-            if(!free(pos+dx) || !free(next-dx)) { tell("Tight corner"); return; }
+            if(!free(pos+dx) || !free(next-dx)) { refuse("Tight corner"); return; }
         }
-        if(!free(next)) { tell("Blocked"); return; }
+        if(!free(next)) { refuse("Blocked"); return; }
         blocked=false;
         var previous=pos;
         pos=next;
+        sound.play(SOUND_STEP);
         settle(previous,feet);
     }
     var dragging=false;
     function look(angle as Number,released as Boolean) as Void {
-        if(ready<PLANE || motion!=0) { return; }
+        if(ready<PLANE || menu.screen!=PLAYING || motion!=0) { return; }
         dragging=!released;
         var heading=(angle+360)%360;
         turning=(heading-yaw+540)%360-180;
@@ -179,38 +259,40 @@ class SunreefView extends WatchUi.View {
         }
     }
     function change(i as Number,remove as Boolean) as Void {
-        if(i<0) { tell("Out of reach"); return; }
+        if(i<0) { refuse("Out of reach"); return; }
         var t=blocks[i];
         if(remove) {
-            if(t==BASE || t==AIR) { tell(t==BASE ? "Bedrock" : "Air"); return; }
-            blocks[i]=AIR;stock[t]+=1;mined+=1;
+            if(t==BASE || t==AIR) { refuse(t==BASE ? "Bedrock" : "Air"); return; }
+            blocks[i]=AIR;edits[i]=AIR;stock[t]+=1;mined+=1;
+            sound.play(SOUND_MINE);
             tell("+1 "+names[t]);
         } else {
-            if(t!=AIR || (i%PLANE==pos && (i/PLANE==feet || i/PLANE==feet+1))) { tell("No space"); return; }
-            if(stock[selected]==0) { tell("Need "+names[selected]); return; }
-            blocks[i]=selected;stock[selected]-=1;built+=1;
+            if(t!=AIR || (i%PLANE==pos && (i/PLANE==feet || i/PLANE==feet+1))) { refuse("No space"); return; }
+            if(stock[selected]==0) { refuse("Need "+names[selected]); return; }
+            blocks[i]=selected;edits[i]=selected;stock[selected]-=1;built+=1;
+            sound.play(SOUND_BUILD);
             tell(names[selected]+" placed");
         }
-        refresh(i%PLANE);dirty=true;refreshBar=true;
+        refresh(i%PLANE);dirty=true;staleSlots|=1<<(remove ? t : selected);unsaved=true;
     }
     function edit(remove as Boolean) as Void {
-        if(ready<PLANE || dragging || motion!=0 || turning!=0) { return; }
-        if(hit<0) { tell("Out of reach"); return; }
+        if(busy()) { return; }
+        if(hit<0) { refuse("Out of reach"); return; }
         change(remove ? hit : beside,remove);
     }
     function tap(x as Number,y as Number) as Void {
-        if(ready<PLANE || dragging || motion!=0 || turning!=0) { return; }
+        if(busy()) { return; }
         if(y>=130 && y<290) {
             var greeting=meadow.pet(x,y);
-            if(!greeting.equals("")) { tell(greeting);return; }
+            if(!greeting.equals("")) { sound.play(SOUND_PAT);unsaved=true;tell(greeting);return; }
         }
         if(y<80) {
-            if(x<210) {
-                if(feet==1) { tell("Bedrock"); return; }
+            if(x<233) {
+                if(feet==1) { refuse("Bedrock"); return; }
                 change(pos+(feet-1)*PLANE,true);
                 settle(pos,feet);
             } else {
-                if(feet+2>=HEIGHT || blocks[pos+(feet+2)*PLANE]!=AIR || stock[selected]==0) { tell("Cannot pillar"); return; }
+                if(feet+2>=HEIGHT || blocks[pos+(feet+2)*PLANE]!=AIR || stock[selected]==0) { refuse("No room to climb"); return; }
                 var h=feet;
                 feet+=1;
                 change(pos+h*PLANE,false);
@@ -218,11 +300,11 @@ class SunreefView extends WatchUi.View {
             }
         } else if(y<130) { rotate(x-233); }
         else if(y>=355 && x>=83 && x<383) {
-            selected=1+(x-83)/60;refreshBar=true;tell(names[selected]);
+            staleSlots|=1<<selected;selected=1+(x-83)/60;staleSlots|=1<<selected;tell(names[selected]);
         } else if(y>=290) {
             if(x<170) { edit(true); }
             else if(x>296) { edit(false); }
-            else { cached=false; slope=slope==0 ? -165 : (slope==-165 ? -30 : (slope==-30 ? 120 : 0)); }
+            else { cached=false; bakeFrom=-1; slope=slope==0 ? -165 : (slope==-165 ? -30 : (slope==-30 ? 120 : 0)); }
         } else if(x<108 || x>358) { rotate(x<108 ? -15 : 15); }
         else { walk(1); }
         WatchUi.requestUpdate();
@@ -244,13 +326,13 @@ class SunreefView extends WatchUi.View {
         }
         openBits[cell]=bits;
     }
-    function collect() as Void {
-        var out=[] as Array<Number>;
+    // Adds the blocks in view to the scene, ring by ring, as far as the given ring.
+    function collect(last as Number) as Void {
+        var out=scene;
         var air=openBits, seen=visibleAir, grid=blocks;
         var center=pos, base=feet;
         var low=(1<<(base+1))-1;
-        for(var radius=0;radius<=14;radius+=1) {
-            if(radius==TURN_RADIUS+1) { turnEnd=out.size(); }
+        for(var radius=ring;radius<=last;radius+=1) {
             for(var dx=-radius;dx<=radius;dx+=1) {
                 var dz=radius-dx.abs();
                 if(dx.abs()>7 || dz>7 || center%17+dx<0 || center%17+dx>=17) { continue; }
@@ -293,7 +375,8 @@ class SunreefView extends WatchUi.View {
                 }
             }
         }
-        scene=out; dirty=false;
+        if(last==TURN_RADIUS) { turnEnd=out.size(); }
+        ring=last+1;
     }
     function upright(dc as Dc,a as Number,b as Number,off as Number,col as Number) as Void {
         var za=cornersZ[a],zb=cornersZ[b];
@@ -324,8 +407,10 @@ class SunreefView extends WatchUi.View {
         }
         if(poly.size()>=3) { dc.fillPolygon(poly); if(focus==2) { outline(dc,poly); } }
     }
-    function world(dc as Dc,sn as Number,cs as Number) as Void {
-        var data=scene, at=rotating ? turnEnd : data.size();
+    // Draws the scene back to front, from one place in it down to another. Returns where it stopped.
+    function world(dc as Dc,sn as Number,cs as Number,from as Number,stop as Number) as Number {
+        var data=scene, at=from;
+        if(stop<0) { stop=0; }
         var target=hit<0 || motion>0 || rotating ? -999 : hit%PLANE-pos;
         var layer=hit/PLANE;
         var face=beside-hit;
@@ -338,7 +423,7 @@ class SunreefView extends WatchUi.View {
         var p=q, p0=p[0], p1=p[1], p2=p[2], p3=p[3];
         var lastCol=-1;
         dc.setAntiAlias(true);
-        while(at>0) {
+        while(at>stop) {
             var hdr=data[at-1];
             var dx=(hdr&15)-8, dz=((hdr>>4)&15)-8, end=hdr>>8;
             var limit=at-1;
@@ -412,31 +497,38 @@ class SunreefView extends WatchUi.View {
             }
         }
         dc.setAntiAlias(false);
+        return at;
     }
-    function label(dc as Dc,x as Number,y as Number,s as String) as Void {
-        dc.setColor(0x102337,-1);
-        dc.drawText(x+2,y+2,Graphics.FONT_XTINY,s,Graphics.TEXT_JUSTIFY_CENTER);
-        dc.setColor(0xffffff,-1);
-        dc.drawText(x,y,Graphics.FONT_XTINY,s,Graphics.TEXT_JUSTIFY_CENTER);
+    function drawButtons() as Void {
+        var d=header.getDc();
+        d.setColor(0xffffff,-1);d.clear();
+        button(d,0,0,118,42,"    Dig");button(d,126,0,118,42,"   Climb");
+        d.fillPolygon([[13,14],[27,14],[20,24]]);
+        d.fillPolygon([[137,24],[151,24],[144,14]]);
+        d=bar.getDc();
+        d.setColor(0xffffff,-1);d.clear();
+        button(d,0,0,108,47,"Mine");button(d,119,0,108,47,"Aim");button(d,238,0,108,47,"Build");
+    }
+    function backdrop(dc as Dc) as Void {
+        var outside=(openBits[pos]>>feet)==((1<<(HEIGHT-feet))-1);
+        dc.setColor(0xfff4ab,outside ? 0x80d6f5 : 0x1e2d4b);
+        dc.clear();
+        if(outside) { dc.fillRectangle(302-sine/7,horizon-94,40,40); }
+        dc.setColor(outside ? 0x42778a : 0x1e2d4b,-1);
+        dc.fillRectangle(0,horizon,466,466-horizon);
     }
     function hud(dc as Dc) as Void {
-        if(rotating) {
-            label(dc,233,72,yaw+"°");
-        } else if(lastYaw!=yaw || lastFeet!=feet || !lastNotice.equals(notice)) {
-            var h=header.getDc();
-            h.setColor(0xffffff,-1);h.clear();
-            if(notice.equals("")) {
-                label(h,87,0,"Dig");label(h,210,0,"Pillar");
-            } else { label(h,150,0,notice); }
-            label(h,150,38,yaw+"°   "+(feet-5)+"m");
-            lastYaw=yaw;lastFeet=feet;lastNotice=notice;
+        dc.drawBitmap(111,34,header);
+        var line=notice;
+        if(line.equals("")) {
+            line=headings[((yaw+22)/45)%8];
+            if(feet!=5) { line+="   "+(feet-5).abs()+(feet<5 ? " down" : " up"); }
         }
-        if(!rotating) { dc.drawBitmap(83,34,header); }
-        if(refreshBar) {
+        label(dc,233,78,line);
+        if(staleSlots!=0) {
             var d=bar.getDc();
-            d.setColor(0x122b3b,-1);d.clear();
-            label(d,56,4,"Mine");label(d,173,4,"Aim");label(d,288,4,"Build");
             for(var i=1;i<=5;i+=1) {
+                if((staleSlots&(1<<i))==0) { continue; }
                 var x=23+(i-1)*60;
                 d.setColor(selected==i ? 0xfff3bb : 0x132e41,-1);
                 d.fillRoundedRectangle(x,52,56,55,9);
@@ -445,7 +537,7 @@ class SunreefView extends WatchUi.View {
                 d.setColor(0x13273b,-1);
                 d.drawText(x+28,60,Graphics.FONT_XTINY,stock[i].toString(),Graphics.TEXT_JUSTIFY_CENTER);
             }
-            refreshBar=false;
+            staleSlots=0;
         }
         dc.drawBitmap(60,294,bar);
         if(rotating || hit<0) { return; }
@@ -453,17 +545,23 @@ class SunreefView extends WatchUi.View {
         dc.setColor(0xffffff,-1);dc.fillRectangle(223,208,21,3);dc.fillRectangle(232,199,3,21);
     }
     function onUpdate(dc as Dc) as Void {
-        var outside=ready<PLANE || (openBits[pos]>>feet)==((1<<(HEIGHT-feet))-1);
         if(ready<PLANE) {
             dc.setColor(0xfff4ab,0x80d6f5);dc.clear();
-            if(ready<135) { meadow.bake(ready/45); }
+            if(ready==0) { restore(); menu.drawLogo(top,wall); drawButtons(); }
+            if(ready<135 && meadow.frames.size()<3) { meadow.bake(ready/45); }
             for(var i=0;i<45 && ready<PLANE;i+=1) { refresh(ready); ready+=1; }
             dc.setColor(0x152b42,-1);dc.fillRectangle(90,230,ready,8);
             WatchUi.requestUpdate();return;
         }
-        if(dirty || motion!=0 || turning!=0) { cached=false; bakeScenery=false; }
-        if(dirty) { collect(); }
+        if(menu.screen>=HELP) { menu.draw(dc,self); return; }
+        if(dirty || motion!=0 || turning!=0) { cached=false; bakeFrom=-1; }
         rotating=dragging || turning!=0;
+        var near=rotating || (motion>0 && oldY!=0);
+        if(dirty) {
+            scene=[];ring=0;dirty=false;
+            collect(TURN_RADIUS);
+        } else if(near && ring<=LAST_RING) { collect(ring<9 ? ring+1 : LAST_RING); }
+        if(!near && ring<=LAST_RING) { collect(LAST_RING); }
         if(rotating) {
             var delta=dragging ? turning : (turning>15 ? 15 : (turning< -15 ? -15 : turning));
             yaw=(yaw+delta+360)%360;turning-=delta;
@@ -472,27 +570,22 @@ class SunreefView extends WatchUi.View {
         eye=feet*100+135+oldY*motion*20;
         var theta=yaw*0.017453293;
         var sn=(Math.sin(theta)*1024).toNumber(),cs=(Math.cos(theta)*1024).toNumber();
-        var still=bakeScenery && motion==0 && turning==0 && feet==5;
-        if(!cached) {
-            var target=still ? scenery.getDc() : dc;
-            target.setColor(0xfff4ab,outside ? 0x80d6f5 : 0x1e2d4b);
-            target.clear();
-            if(outside) { target.fillRectangle(302-sn/7,horizon-94,40,40); }
-            target.setColor(outside ? 0x42778a : 0x1e2d4b,-1);
-            target.fillRectangle(0,horizon,466,466-horizon);
-            if(!dragging && turning==0) { aim(sn,cs); }
-            world(target,sn,cs);
-            cached=still;
-            bakeScenery=false;
-        }
+        sine=sn;cosine=cs;
         if(cached) { dc.drawBitmap(0,0,scenery); }
-        meadow.draw(dc,blocks,pos,eye,horizon,sn,cs,rotating ? TURN_RADIUS : 0,(oldX*cs-oldZ*sn)*motion/5,(oldX*sn+oldZ*cs)*motion/5);
-        if(meadow.visible!=running) {
-            running=meadow.visible;
+        else {
+            backdrop(dc);
+            if(!dragging && turning==0) { aim(sn,cs); }
+            world(dc,sn,cs,near ? turnEnd : scene.size(),0);
+            if(!rotating && motion==0 && bakeFrom<0) { bakeFrom=scene.size(); }
+        }
+        meadow.draw(dc,blocks,pos,eye,horizon,sn,cs,near ? TURN_RADIUS : 0,(oldX*cs-oldZ*sn)*motion/5,(oldX*sn+oldZ*cs)*motion/5);
+        var beat=meadow.visible || !cached;
+        if(beat!=running) {
+            running=beat;
             if(running) { heartbeat.start(method(:animate),130,true); }
             else { heartbeat.stop(); }
         }
-        hud(dc);
+        if(menu.screen==TITLE) { menu.draw(dc,self); } else { hud(dc); }
         if(motion>0 || (rotating && !dragging)) {
             if(motion>0) { motion-=1; }
             WatchUi.requestUpdate();
