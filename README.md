@@ -1,6 +1,8 @@
 # Sunreef
 
-A first-person voxel prototype for the fēnix 9 Pro 51 mm. The island has 17 × 17 columns, each ten blocks tall. The bottom layer is unbreakable. The watch saves what you dig and build, so you carry on from the same spot next time. **New island** on the title starts again.
+> **Tech demo.** **Purpose:** Prove that a block world you can dig, build and walk through in first person can run on the watch. **Goal:** Dig from the meadow down to the cavern, change any block above the bottom layer, and have the walls, the view and the animals all follow.
+
+Made for the fēnix 9 Pro 51 mm. The island has 17 × 17 columns, each ten blocks tall. The bottom layer is unbreakable. The watch saves what you dig and build, so you carry on from the same spot next time. **New island** on the title starts again.
 
 ## From the meadow to the cavern
 
